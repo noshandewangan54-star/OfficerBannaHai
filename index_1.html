@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Officer Banna Hai</title>
+<style>
+  body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f4; }
+  h1 { text-align: center; color: #222; margin-bottom: 20px; }
+  h3 { margin: 10px 0; }
+  .section { margin-bottom: 20px; }
+  .subject, .task { display: flex; align-items: center; margin: 5px 0; }
+  .subject-name, .task-name { width: 120px; font-weight: bold; }
+  .subject-hours { width: 50px; text-align: right; margin-right: 10px; }
+  .btn { padding: 3px 8px; margin-left: 5px; border: none; cursor: pointer; border-radius: 4px; }
+  .edit { background: green; color: #fff; }
+  .delete { background: red; color: #fff; }
+  .add-btn { background: #007bff; color: #fff; padding: 5px 10px; border-radius: 5px; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<h1>Officer Banna Hai 🏅</h1>
+
+<div class="section" id="tracker">
+  <h3 id="dailyHours">📊 Today: 0 Hours</h3>
+  <h3 id="weeklyHours">📅 This Week: 0 Hours</h3>
+  <h3 id="monthlyHours">🗓 This Month: 0 Hours</h3>
+  <h3 id="yearlyHours">📆 This Year: 0 Hours</h3>
+  <div id="subjects"></div>
+  <button class="add-btn" onclick="addHoursSubject()">Add Subject Hours</button>
+</div>
+
+<div class="section" id="dailyTask">
+  <h3>Daily Work Tasks</h3>
+  <div id="tasks"></div>
+  <button class="add-btn" onclick="addNewTask()">Add Task</button>
+</div>
+
+<script>
+// ------------------- DATA -------------------
+let subjects = ["Math", "English", "GK", "GS", "Reasoning"];
+let studyData = JSON.parse(localStorage.getItem("studyData")) || {};
+let tasksData = JSON.parse(localStorage.getItem("tasksData")) || {};
+
+let daily = JSON.parse(localStorage.getItem("daily")) || { date: new Date().toISOString().slice(0,10), total: 0 };
+let weekly = JSON.parse(localStorage.getItem("weekly")) || { id: getWeekId(), total: 0 };
+let weeklyHistory = JSON.parse(localStorage.getItem("weeklyHistory")) || {};
+let monthly = JSON.parse(localStorage.getItem("monthly")) || { id: getMonthId(), total: 0 };
+let monthlyHistory = JSON.parse(localStorage.getItem("monthlyHistory")) || {};
+let yearly = JSON.parse(localStorage.getItem("yearly")) || { id: getYearId(), total: 0 };
+let yearlyHistory = JSON.parse(localStorage.getItem("yearlyHistory")) || {};
+
+// ------------------- HELPER FUNCTIONS -------------------
+function getWeekId(){
+  let d = new Date();
+  let year = d.getFullYear();
+  let firstDay = new Date(year,0,1);
+  let pastDays = (d - firstDay)/86400000;
+  let week = Math.ceil((pastDays + firstDay.getDay() +1)/7);
+  return year+"-W"+week;
+}
+
+function getMonthId(){
+  let d = new Date();
+  let m = d.getMonth()+1;
+  let y = d.getFullYear();
+  return y+"-"+(m<10?"0"+m:m);
+}
+
+function getYearId(){ return new Date().getFullYear().toString(); }
+
+// ------------------- MIDNIGHT FINALIZATION -------------------
+function checkWeek(){ let current=getWeekId(); if(weekly.id!==current){ weeklyHistory[weekly.id]=weekly.total; localStorage.setItem("weeklyHistory",JSON.stringify(weeklyHistory)); weekly.id=current; weekly.total=0; localStorage.setItem("weekly",JSON.stringify(weekly)); } }
+function checkMonth(){ let current=getMonthId(); if(monthly.id!==current){ monthlyHistory[monthly.id]=monthly.total; localStorage.setItem("monthlyHistory",JSON.stringify(monthlyHistory)); monthly.id=current; monthly.total=0; localStorage.setItem("monthly",JSON.stringify(monthly)); } }
+function checkYear(){ let current=getYearId(); if(yearly.id!==current){ yearlyHistory[yearly.id]=yearly.total; localStorage.setItem("yearlyHistory",JSON.stringify(yearlyHistory)); yearly.id=current; yearly.total=0; localStorage.setItem("yearly",JSON.stringify(yearly)); } }
+
+function finalizeDaily(){
+  let today=new Date().toISOString().slice(0,10);
+  if(daily.date!==today){
+    checkWeek(); weekly.total+=daily.total; localStorage.setItem("weekly",JSON.stringify(weekly));
+    checkMonth(); monthly.total+=daily.total; localStorage.setItem("monthly",JSON.stringify(monthly));
+    checkYear(); yearly.total+=daily.total; localStorage.setItem("yearly",JSON.stringify(yearly));
+    weeklyHistory[weekly.id]=weekly.total; localStorage.setItem("weeklyHistory",JSON.stringify(weeklyHistory));
+    monthlyHistory[monthly.id]=monthly.total; localStorage.setItem("monthlyHistory",JSON.stringify(monthlyHistory));
+    yearlyHistory[yearly.id]=yearly.total; localStorage.setItem("yearlyHistory",JSON.stringify(yearlyHistory));
+    daily.date=today; daily.total=0; localStorage.setItem("daily",JSON.stringify(daily));
+    updateUI();
+  }
+}
+
+// ------------------- UI UPDATES -------------------
+function updateUI(){
+  document.getElementById("dailyHours").innerText="📊 Today: "+daily.total+" Hours";
+  document.getElementById("weeklyHours").innerText="📅 This Week: "+weekly.total+" Hours";
+  document.getElementById("monthlyHours").innerText="🗓 This Month: "+monthly.total+" Hours";
+  document.getElementById("yearlyHours").innerText="📆 This Year: "+yearly.total+" Hours";
+  showSubjects(); showTasks();
+}
+
+// ------------------- SUBJECT FUNCTIONS -------------------
+function showSubjects(){
+  let container=document.getElementById("subjects"); container.innerHTML="";
+  for(let sub of subjects){
+    let hrs=studyData[sub]||0;
+    let div=document.createElement("div");
+    div.className="subject";
+    div.innerHTML=`<span class="subject-name">${sub}</span>
+      <span class="subject-hours">${hrs}</span>
+      <button class="btn edit" onclick="editSub('${sub}')">Edit</button>
+      <button class="btn delete" onclick="deleteSub('${sub}')">Delete</button>`;
+    container.appendChild(div);
+  }
+}
+
+function addHoursSubject(){
+  let sub=prompt("Enter subject name (Math, English, GK, GS, Reasoning):");
+  if(sub && subjects.includes(sub)){
+    let hrs=prompt("Enter hours for "+sub);
+    if(hrs && !isNaN(hrs)){
+      hrs=Number(hrs);
+      studyData[sub]=(studyData[sub]||0)+hrs;
+      daily.total+=hrs;
+      localStorage.setItem("studyData",JSON.stringify(studyData));
+      localStorage.setItem("daily",JSON.stringify(daily));
+      updateUI();
+    }
+  } else alert("Invalid subject!");
+}
+
+function editSub(sub){
+  let old=studyData[sub]||0;
+  let newVal=prompt("Edit hours for "+sub,old);
+  if(newVal!==null && !isNaN(newVal)){
+    let diff=Number(newVal)-old;
+    studyData[sub]=Number(newVal);
+    daily.total+=diff;
+    localStorage.setItem("studyData",JSON.stringify(studyData));
+    localStorage.setItem("daily",JSON.stringify(daily));
+    updateUI();
+  }
+}
+
+function deleteSub(sub){
+  daily.total-=studyData[sub]||0;
+  delete studyData[sub];
+  localStorage.setItem("studyData",JSON.stringify(studyData));
+  localStorage.setItem("daily",JSON.stringify(daily));
+  updateUI();
+}
+
+// ------------------- TASK FUNCTIONS -------------------
+function showTasks(){
+  let container=document.getElementById("tasks"); container.innerHTML="";
+  for(let t in tasksData){
+    let div=document.createElement("div");
+    div.className="task";
+    div.innerHTML=`<span class="task-name">${tasksData[t]}</span>
+      <button class="btn edit" onclick="editTask('${t}')">Edit</button>
+      <button class="btn delete" onclick="deleteTask('${t}')">Delete</button>`;
+    container.appendChild(div);
+  }
+}
+
+function addNewTask(){
+  let t=prompt("Enter task description:");
+  if(t){
+    let id=Date.now();
+    tasksData[id]=t;
+    localStorage.setItem("tasksData",JSON.stringify(tasksData));
+    updateUI();
+  }
+}
+
+function editTask(id){
+  let old=tasksData[id];
+  let newVal=prompt("Edit task:",old);
+  if(newVal){ tasksData[id]=newVal; localStorage.setItem("tasksData",JSON.stringify(tasksData)); updateUI(); }
+}
+
+function deleteTask(id){ delete tasksData[id]; localStorage.setItem("tasksData",JSON.stringify(tasksData)); updateUI(); }
+
+// ------------------- INIT -------------------
+finalizeDaily();
+updateUI();
+setInterval(finalizeDaily,60000);
+</script>
+
+</body>
+</html>
